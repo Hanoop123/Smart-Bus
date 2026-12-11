@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Export Database — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content">
+
+      <div style="margin-bottom:28px">
+        <h2 style="font-family:var(--font-head);font-size:22px;font-weight:700;letter-spacing:-0.5px">Export Database</h2>
+        <p style="font-size:14px;color:var(--text-muted)">Download all system data as CSV or Excel-compatible files</p>
+      </div>
+
+      <!-- Save path instruction -->
+      <div class="export-info">
+        <strong>📁 Save Location Instructions</strong>
+        After downloading, please move the files to:<br>
+        <code style="display:inline-block;background:rgba(26,26,255,0.1);padding:6px 14px;border-radius:6px;margin-top:6px;font-size:13px;word-break:break-all">
+          C:\Users\jayan\OneDrive\Desktop\DATABASE FOR SEPM
+        </code>
+      </div>
+
+      <!-- Export All Banner -->
+      <div class="export-all-banner" style="margin-bottom:28px">
+        <div>
+          <h3>Export All Databases</h3>
+          <p>Download all 6 CSV files at once — passengers, drivers, admins, buses, routes, and tracking data</p>
+        </div>
+        <div style="display:flex;gap:12px">
+          <button class="btn btn-accent" onclick="exportAllData()">📦 Export ALL (6 Files)</button>
+          <button class="btn" style="background:rgba(255,255,255,0.1);color:white;border:1px solid rgba(255,255,255,0.2)" onclick="exportAllExcel()">📊 Export ALL (Excel)</button>
+        </div>
+      </div>
+
+      <!-- Individual Export Cards -->
+      <div class="export-grid" id="export-grid"></div>
+
+      <!-- Progress log -->
+      <div class="card" style="margin-top:24px">
+        <div class="card-header">
+          <h3>Export Log</h3>
+          <button class="btn btn-secondary btn-sm" onclick="clearLog()">Clear</button>
+        </div>
+        <div class="card-body">
+          <div id="export-log" style="font-family:monospace;font-size:13px;color:var(--text-muted);min-height:60px">
+            <p style="color:var(--text-light)">No exports yet. Click any export button above to begin.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/export.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['admin']);
+  document.getElementById('sidebar-container').innerHTML = buildSidebar('admin', 'export');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('Export Database', 'Download CSV & Excel files for all records');
+
+  const exportConfigs = [
+    {
+      key: 'passengers', icon: '👥', title: 'Passengers', filename: 'passengers.csv',
+      desc: 'All students and staff registered in transport system',
+      fn: exportPassengers,
+    },
+    {
+      key: 'drivers', icon: '🚗', title: 'Drivers', filename: 'drivers.csv',
+      desc: 'Driver roster with license numbers and assignments',
+      fn: exportDrivers,
+    },
+    {
+      key: 'admins', icon: '🛡', title: 'Admins', filename: 'admins.csv',
+      desc: 'System administrators and their access details',
+      fn: exportAdmins,
+    },
+    {
+      key: 'buses', icon: '🚌', title: 'Buses', filename: 'buses.csv',
+      desc: 'Fleet inventory with model, capacity and status',
+      fn: exportBuses,
+    },
+    {
+      key: 'routes', icon: '🗺', title: 'Routes', filename: 'routes.csv',
+      desc: 'Route definitions, stops, timings and assignments',
+      fn: exportRoutes,
+    },
+    {
+      key: 'tracking', icon: '📍', title: 'Tracking', filename: 'tracking.csv',
+      desc: 'GPS coordinates and movement history for all buses',
+      fn: exportTracking,
+    },
+  ];
+
+  function renderCards() {
+    document.getElementById('export-grid').innerHTML = exportConfigs.map(cfg => {
+      const count = Storage.get(cfg.key).length;
+      return `
+        <div class="export-card">
+          <div class="export-icon">${cfg.icon}</div>
+          <div>
+            <h4>${cfg.title}</h4>
+            <p>${cfg.desc}</p>
+            <p style="margin-top:4px;color:var(--primary);font-size:12px;font-weight:600">${count} records</p>
+          </div>
+          <div class="export-actions">
+            <button class="btn btn-primary btn-sm" onclick="doExport('${cfg.key}','csv')">📄 CSV</button>
+            <button class="btn btn-secondary btn-sm" onclick="doExport('${cfg.key}','excel')">📊 Excel</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const originalShowToast = showToast;
+
+  function doExport(key, format) {
+    const cfg = exportConfigs.find(c => c.key === key);
+    if (!cfg) return;
+    const data = Storage.get(key);
+    if (format === 'csv') {
+      cfg.fn();
+    } else {
+      downloadExcel(cfg.filename, data);
+    }
+    addLog(`[${new Date().toLocaleTimeString()}] Exported ${cfg.title} (${data.length} records) as ${format.toUpperCase()} → ${cfg.filename.replace('.csv', format === 'excel' ? '.xls' : '.csv')}`);
+  }
+
+  function exportAllExcel() {
+    showToast('⏳ Preparing Excel files...', 'info');
+    exportConfigs.forEach((cfg, i) => {
+      setTimeout(() => {
+        downloadExcel(cfg.filename, Storage.get(cfg.key));
+        addLog(`[${new Date().toLocaleTimeString()}] Exported ${cfg.title} as Excel`);
+      }, i * 700);
+    });
+    setTimeout(() => showToast('✅ All Excel files exported!', 'success'), exportConfigs.length * 700 + 200);
+  }
+
+  function addLog(msg) {
+    const log = document.getElementById('export-log');
+    const p = document.createElement('p');
+    p.style.marginBottom = '4px';
+    p.style.color = 'var(--text)';
+    p.innerHTML = msg;
+    if (log.querySelector('p[style*="text-light"]')) log.innerHTML = '';
+    log.prepend(p);
+  }
+
+  function clearLog() {
+    document.getElementById('export-log').innerHTML = '<p style="color:var(--text-light)">Log cleared.</p>';
+  }
+
+  // Override exportAllData to also log
+  const _orig = exportAllData;
+  window.exportAllData = function() {
+    _orig();
+    exportConfigs.forEach((cfg, i) => {
+      setTimeout(() => addLog(`[${new Date().toLocaleTimeString()}] Exported ${cfg.title} as CSV`), i * 600 + 200);
+    });
+  };
+
+  renderCards();
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Bus — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content">
+
+      <div style="max-width:700px">
+        <div style="margin-bottom:28px">
+          <h2 style="font-family:var(--font-head);font-size:22px;font-weight:700;letter-spacing:-0.5px">Add New Bus</h2>
+          <p style="font-size:14px;color:var(--text-muted)">Register a new vehicle to the fleet</p>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Bus Information</h3></div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Bus Number (Registration)</label>
+                <input id="bus-number" placeholder="KL-15-XX-0000">
+              </div>
+              <div class="form-group">
+                <label>Model</label>
+                <input id="bus-model" placeholder="Tata Starbus 54">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Seating Capacity</label>
+                <input id="bus-cap" type="number" placeholder="54">
+              </div>
+              <div class="form-group">
+                <label>Manufacturing Year</label>
+                <input id="bus-year" type="number" placeholder="2022">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Fuel Type</label>
+                <select id="bus-fuel">
+                  <option>Diesel</option>
+                  <option>CNG</option>
+                  <option>Electric</option>
+                  <option>Hybrid</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Status</label>
+                <select id="bus-status">
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="maintenance">Maintenance</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Assign Driver</label>
+                <select id="bus-driver">
+                  <option value="">— No Driver —</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Assign Route</label>
+                <select id="bus-route">
+                  <option value="">— No Route —</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Last Service Date</label>
+              <input id="bus-service" type="date">
+            </div>
+            <div style="display:flex;gap:12px;margin-top:8px">
+              <button class="btn btn-primary" onclick="addBus()">🚌 Add Bus to Fleet</button>
+              <a href="admin.html" class="btn btn-secondary">Cancel</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:24px">
+          <div class="card-header"><h3>Current Fleet</h3>
+            <button class="btn btn-accent btn-sm" onclick="exportBuses()">📤 Export CSV</button>
+          </div>
+          <div id="fleet-table"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/export.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['admin']);
+  document.getElementById('sidebar-container').innerHTML = buildSidebar('admin', 'add-bus');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('Add Bus', 'Fleet management');
+
+  function populate() {
+    const drivers = Storage.get('drivers');
+    const routes = Storage.get('routes');
+    const driverSel = document.getElementById('bus-driver');
+    const routeSel = document.getElementById('bus-route');
+    driverSel.innerHTML = '<option value="">— No Driver —</option>' +
+      drivers.map(d => `<option value="${d.id}">${d.name} (${d.id})</option>`).join('');
+    routeSel.innerHTML = '<option value="">— No Route —</option>' +
+      routes.map(r => `<option value="${r.id}">${r.routeName}</option>`).join('');
+  }
+
+  function renderFleet() {
+    const buses = Storage.get('buses');
+    document.getElementById('fleet-table').innerHTML = buildTable(
+      ['Bus Number', 'Model', 'Capacity', 'Fuel', 'Status', 'Action'],
+      buses.map(b => `
+        <td style="font-weight:600">${b.busNumber}</td>
+        <td>${b.model}</td>
+        <td>${b.capacity} seats</td>
+        <td><span class="badge badge-gray">${b.fuelType}</span></td>
+        <td>${statusBadge(b.status)}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="deleteBus('${b.id}')">Delete</button></td>
+      `)
+    );
+  }
+
+  function addBus() {
+    const number = document.getElementById('bus-number').value.trim();
+    if (!number) { showToast('Bus number required.', 'error'); return; }
+    Storage.add('buses', {
+      id: genId('B'),
+      busNumber: number,
+      model: document.getElementById('bus-model').value,
+      capacity: parseInt(document.getElementById('bus-cap').value) || 0,
+      currentOccupancy: 0,
+      status: document.getElementById('bus-status').value,
+      driverId: document.getElementById('bus-driver').value || null,
+      routeId: document.getElementById('bus-route').value || null,
+      fuelType: document.getElementById('bus-fuel').value,
+      lastService: document.getElementById('bus-service').value,
+      mfgYear: parseInt(document.getElementById('bus-year').value) || new Date().getFullYear(),
+    });
+    showToast('Bus added to fleet!', 'success');
+    renderFleet();
+    document.getElementById('bus-number').value = '';
+    document.getElementById('bus-model').value = '';
+  }
+
+  function deleteBus(id) {
+    if (confirm('Remove this bus from the fleet?')) {
+      Storage.delete('buses', id);
+      showToast('Bus removed.', 'success');
+      renderFleet();
+    }
+  }
+
+  populate();
+  renderFleet();
+  document.getElementById('bus-service').value = new Date().toISOString().split('T')[0];
+</script>
+</body>
+</html>

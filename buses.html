@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Buses — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content">
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+        <div>
+          <h2 style="font-family:var(--font-head);font-size:22px;font-weight:700;letter-spacing:-0.5px">Bus Fleet</h2>
+          <p style="font-size:14px;color:var(--text-muted)">Manage all campus vehicles</p>
+        </div>
+        <div style="display:flex;gap:12px">
+          <button class="btn btn-accent btn-sm" onclick="exportBuses()">📤 Export CSV</button>
+          <a href="add-bus.html" class="btn btn-primary">+ Add Bus</a>
+        </div>
+      </div>
+
+      <div class="stats-grid" id="bus-stats" style="margin-bottom:24px"></div>
+
+      <div id="bus-cards" style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px"></div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/export.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['admin']);
+  document.getElementById('sidebar-container').innerHTML = buildSidebar('admin', 'buses');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('Bus Fleet', 'Fleet management overview');
+
+  function render() {
+    const buses = Storage.get('buses');
+    const drivers = Storage.get('drivers');
+    const routes = Storage.get('routes');
+
+    const active = buses.filter(b => b.status === 'active').length;
+    const maintenance = buses.filter(b => b.status === 'maintenance').length;
+    const inactive = buses.filter(b => b.status === 'inactive').length;
+    const totalCap = buses.reduce((s, b) => s + b.capacity, 0);
+
+    document.getElementById('bus-stats').innerHTML = `
+      <div class="stat-card blue"><div class="stat-icon blue">🚌</div><div class="stat-value">${buses.length}</div><div class="stat-label">Total Buses</div></div>
+      <div class="stat-card green"><div class="stat-icon green">✅</div><div class="stat-value">${active}</div><div class="stat-label">Active</div></div>
+      <div class="stat-card yellow"><div class="stat-icon yellow">🔧</div><div class="stat-value">${maintenance}</div><div class="stat-label">Maintenance</div></div>
+      <div class="stat-card red"><div class="stat-icon red">🪑</div><div class="stat-value">${totalCap}</div><div class="stat-label">Total Capacity</div></div>
+    `;
+
+    document.getElementById('bus-cards').innerHTML = buses.map(b => {
+      const driver = drivers.find(d => d.id === b.driverId);
+      const route = routes.find(r => r.id === b.routeId);
+      const pct = Math.round((b.currentOccupancy / b.capacity) * 100);
+      const statusColor = b.status === 'active' ? 'var(--accent)' : b.status === 'maintenance' ? 'var(--warning)' : 'var(--danger)';
+
+      return `
+        <div class="card" style="position:relative;overflow:hidden">
+          <div style="position:absolute;top:0;left:0;right:0;height:4px;background:${statusColor}"></div>
+          <div class="card-header" style="padding-top:20px">
+            <div>
+              <h3 style="font-size:16px;font-family:var(--font-head)">${b.busNumber}</h3>
+              <p style="font-size:12px;color:var(--text-muted);margin-top:2px">${b.model} · ${b.mfgYear}</p>
+            </div>
+            ${statusBadge(b.status)}
+          </div>
+          <div class="card-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+              <div style="background:var(--bg);padding:10px;border-radius:var(--radius-sm)">
+                <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px">Capacity</div>
+                <div style="font-size:18px;font-weight:700;font-family:var(--font-head)">${b.capacity}</div>
+              </div>
+              <div style="background:var(--bg);padding:10px;border-radius:var(--radius-sm)">
+                <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px">Fuel</div>
+                <div style="font-size:16px;font-weight:600">${b.fuelType}</div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:12px">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);margin-bottom:4px">
+                <span>Occupancy</span><span>${b.currentOccupancy}/${b.capacity} (${pct}%)</span>
+              </div>
+              ${occupancyBar(b.currentOccupancy, b.capacity)}
+            </div>
+
+            <div style="font-size:12px;display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--border)">
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Driver</span>
+                <span style="font-weight:500">${driver ? driver.name : '<span style="color:var(--danger)">Unassigned</span>'}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Route</span>
+                <span style="font-weight:500">${route ? route.routeName.split(' ').slice(0,3).join(' ') + '...' : '<span style="color:var(--danger)">None</span>'}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Last Service</span>
+                <span>${fmtDate(b.lastService)}</span>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:14px">
+              <button class="btn btn-secondary btn-sm" style="flex:1" onclick="editBus('${b.id}')">Edit</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteBus('${b.id}')">Delete</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function deleteBus(id) {
+    if (confirm('Remove this bus from fleet?')) {
+      Storage.delete('buses', id);
+      showToast('Bus removed.', 'success');
+      render();
+    }
+  }
+
+  function editBus(id) {
+    const b = Storage.get('buses').find(x => x.id === id);
+    if (!b) return;
+    const drivers = Storage.get('drivers');
+    const routes = Storage.get('routes');
+    openModal(`
+      <div class="form-row">
+        <div class="form-group"><label>Bus Number</label><input id="eb-num" value="${b.busNumber}"></div>
+        <div class="form-group"><label>Model</label><input id="eb-model" value="${b.model}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Capacity</label><input id="eb-cap" type="number" value="${b.capacity}"></div>
+        <div class="form-group"><label>Status</label>
+          <select id="eb-status">
+            <option value="active" ${b.status==='active'?'selected':''}>Active</option>
+            <option value="inactive" ${b.status==='inactive'?'selected':''}>Inactive</option>
+            <option value="maintenance" ${b.status==='maintenance'?'selected':''}>Maintenance</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label>Driver</label>
+        <select id="eb-driver">
+          <option value="">— Unassigned —</option>
+          ${drivers.map(d=>`<option value="${d.id}" ${b.driverId===d.id?'selected':''}>${d.name}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group"><label>Route</label>
+        <select id="eb-route">
+          <option value="">— No Route —</option>
+          ${routes.map(r=>`<option value="${r.id}" ${b.routeId===r.id?'selected':''}>${r.routeName}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group"><label>Last Service Date</label><input id="eb-service" type="date" value="${b.lastService}"></div>
+      <div class="modal-footer" style="padding:0;border:none;margin-top:16px">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveBus('${b.id}')">Save Changes</button>
+      </div>
+    `, 'Edit Bus — ' + b.busNumber);
+  }
+
+  function saveBus(id) {
+    Storage.update('buses', id, {
+      busNumber: document.getElementById('eb-num').value,
+      model: document.getElementById('eb-model').value,
+      capacity: parseInt(document.getElementById('eb-cap').value),
+      status: document.getElementById('eb-status').value,
+      driverId: document.getElementById('eb-driver').value || null,
+      routeId: document.getElementById('eb-route').value || null,
+      lastService: document.getElementById('eb-service').value,
+    });
+    closeModal();
+    showToast('Bus updated!', 'success');
+    render();
+  }
+
+  render();
+</script>
+</body>
+</html>

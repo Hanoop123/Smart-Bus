@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-hero">
+    <div class="auth-hero-content">
+      <div class="auth-logo">
+        <div class="bus-icon">🚌</div>
+        <span>SmartBus Tracking</span>
+      </div>
+      <h1>Join the <span>SmartBus</span> Network</h1>
+      <p>Register to track your campus bus, get real-time updates, and never miss your ride again.</p>
+    </div>
+  </div>
+
+  <div class="auth-form-panel">
+    <h2>Create Account</h2>
+    <p class="subtitle">Register for SmartBus access</p>
+
+    <div class="role-tabs">
+      <button class="role-tab active" data-role="passenger">Student / Staff</button>
+      <button class="role-tab" data-role="driver">Driver</button>
+      <button class="role-tab" data-role="admin">Admin</button>
+    </div>
+
+    <form id="reg-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input id="reg-name" placeholder="Your full name" required>
+        </div>
+        <div class="form-group">
+          <label>Phone</label>
+          <input id="reg-phone" placeholder="9876543210">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Email Address</label>
+        <input id="reg-email" type="email" placeholder="you@university.edu" required>
+      </div>
+
+      <!-- Passenger fields -->
+      <div id="passenger-fields">
+        <div class="form-row">
+          <div class="form-group">
+            <label>University ID</label>
+            <input id="reg-uid" placeholder="STU2024001">
+          </div>
+          <div class="form-group">
+            <label>Department</label>
+            <input id="reg-dept" placeholder="Computer Science">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>I am a</label>
+          <select id="reg-prole">
+            <option value="student">Student</option>
+            <option value="staff">Staff / Faculty</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Driver fields -->
+      <div id="driver-fields" style="display:none">
+        <div class="form-group">
+          <label>License Number</label>
+          <input id="reg-lic" placeholder="KL-01-2020-123456">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Password</label>
+          <input id="reg-pass" type="password" placeholder="Min. 6 characters" required>
+        </div>
+        <div class="form-group">
+          <label>Confirm Password</label>
+          <input id="reg-cpass" type="password" placeholder="Repeat password" required>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Create Account →</button>
+    </form>
+
+    <div class="auth-footer">
+      Already have an account? <a href="index.html">Sign In</a>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  Storage.init();
+  let selectedRole = 'passenger';
+
+  document.querySelectorAll('.role-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.role-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedRole = btn.dataset.role;
+      document.getElementById('passenger-fields').style.display = selectedRole === 'passenger' ? '' : 'none';
+      document.getElementById('driver-fields').style.display = selectedRole === 'driver' ? '' : 'none';
+    });
+  });
+
+  document.getElementById('reg-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const pass = document.getElementById('reg-pass').value;
+    const cpass = document.getElementById('reg-cpass').value;
+    if (pass !== cpass) { showToast('Passwords do not match.', 'error'); return; }
+    if (pass.length < 6) { showToast('Password must be at least 6 characters.', 'error'); return; }
+
+    const result = Auth.register({
+      name: document.getElementById('reg-name').value.trim(),
+      email: document.getElementById('reg-email').value.trim(),
+      phone: document.getElementById('reg-phone').value,
+      password: pass,
+      role: selectedRole,
+      universityId: document.getElementById('reg-uid')?.value,
+      department: document.getElementById('reg-dept')?.value,
+      passengerRole: document.getElementById('reg-prole')?.value,
+      licenseNumber: document.getElementById('reg-lic')?.value,
+    });
+
+    if (result.success) {
+      showToast('Account created! Redirecting...', 'success');
+      setTimeout(() => { window.location.href = 'index.html'; }, 1000);
+    } else {
+      showToast(result.error, 'error');
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content">
+
+      <!-- Stats -->
+      <div class="stats-grid" id="stats-grid"></div>
+
+      <div class="grid-2-1" style="margin-bottom:24px">
+        <!-- Recent Passengers -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Recent Passengers</h3>
+            <a href="passenger.html" class="btn btn-secondary btn-sm">View All</a>
+          </div>
+          <div id="recent-passengers"></div>
+        </div>
+
+        <!-- Fleet Status -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Fleet Status</h3>
+            <span class="live-badge"><span class="live-dot"></span> Live</span>
+          </div>
+          <div class="card-body" id="fleet-status"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Routes Overview -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Active Routes</h3>
+            <a href="routes.html" class="btn btn-secondary btn-sm">View All</a>
+          </div>
+          <div id="routes-overview" style="padding:16px"></div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Quick Actions</h3>
+          </div>
+          <div class="card-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <a href="add-bus.html" class="btn btn-primary" style="justify-content:center">🚌 Add Bus</a>
+              <a href="manage-routes.html" class="btn btn-accent" style="justify-content:center">🗺 Manage Routes</a>
+              <a href="map.html" class="btn btn-secondary" style="justify-content:center">📍 Live Map</a>
+              <a href="export.html" class="btn btn-secondary" style="justify-content:center">📤 Export DB</a>
+            </div>
+
+            <hr class="divider">
+            <h4 style="font-size:14px;font-weight:600;margin-bottom:12px">System Info</h4>
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Last Updated</span>
+                <strong id="last-updated"></strong>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Storage Used</span>
+                <strong id="storage-used"></strong>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">System Version</span>
+                <strong>v2.4.1</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['admin']);
+  if (!session) throw new Error('Unauthorized');
+
+  document.getElementById('sidebar-container').innerHTML = buildSidebar('admin', 'dashboard');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('Admin Dashboard', 'Welcome back, ' + session.name);
+
+  function render() {
+    const buses = Storage.get('buses');
+    const passengers = Storage.get('passengers');
+    const drivers = Storage.get('drivers');
+    const routes = Storage.get('routes');
+
+    const active = buses.filter(b => b.status === 'active').length;
+    const maintenance = buses.filter(b => b.status === 'maintenance').length;
+
+    document.getElementById('stats-grid').innerHTML = `
+      <div class="stat-card blue">
+        <div class="stat-icon blue">🚌</div>
+        <div class="stat-value">${buses.length}</div>
+        <div class="stat-label">Total Buses</div>
+        <div class="stat-change up">↑ ${active} Active</div>
+      </div>
+      <div class="stat-card green">
+        <div class="stat-icon green">👥</div>
+        <div class="stat-value">${passengers.length}</div>
+        <div class="stat-label">Passengers</div>
+        <div class="stat-change up">↑ ${passengers.filter(p=>p.status==='active').length} Active</div>
+      </div>
+      <div class="stat-card yellow">
+        <div class="stat-icon yellow">🗺</div>
+        <div class="stat-value">${routes.length}</div>
+        <div class="stat-label">Routes</div>
+        <div class="stat-change up">↑ ${routes.filter(r=>r.status==='active').length} Running</div>
+      </div>
+      <div class="stat-card red">
+        <div class="stat-icon red">🚗</div>
+        <div class="stat-value">${drivers.length}</div>
+        <div class="stat-label">Drivers</div>
+        <div class="stat-change ${maintenance > 0 ? 'down' : 'up'}">${maintenance > 0 ? '⚠ '+maintenance+' Bus in Maintenance' : '✓ All Clear'}</div>
+      </div>
+    `;
+
+    // Recent passengers table
+    const recent = passengers.slice(0, 6);
+    document.getElementById('recent-passengers').innerHTML = buildTable(
+      ['Name', 'ID', 'Department', 'Bus', 'Status'],
+      recent.map(p => `
+        <td><strong>${p.name}</strong><br><span style="font-size:12px;color:var(--text-muted)">${p.email}</span></td>
+        <td style="font-size:12px">${p.universityId}</td>
+        <td style="font-size:12px">${p.department}</td>
+        <td><span class="badge badge-blue">${p.busId || '—'}</span></td>
+        <td>${statusBadge(p.status)}</td>
+      `)
+    );
+
+    // Fleet status
+    const fleetHtml = buses.map(b => `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div style="width:36px;height:36px;background:var(--bg);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px">🚌</div>
+          <div>
+            <div style="font-size:13px;font-weight:600">${b.busNumber}</div>
+            <div style="font-size:11px;color:var(--text-muted)">${b.model}</div>
+          </div>
+        </div>
+        ${statusBadge(b.status)}
+      </div>
+    `).join('');
+    document.getElementById('fleet-status').innerHTML = `<div style="padding:0 4px">${fleetHtml}</div>`;
+
+    // Routes
+    const routeHtml = routes.map(r => `
+      <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+        <div style="width:8px;height:8px;border-radius:50%;background:${r.status==='active'?'var(--accent)':'var(--danger)'};flex-shrink:0"></div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:500">${r.routeName}</div>
+          <div style="font-size:11px;color:var(--text-muted)">${r.distance} · ${r.frequency}</div>
+        </div>
+        <span class="badge badge-blue">${r.busId}</span>
+      </div>
+    `).join('');
+    document.getElementById('routes-overview').innerHTML = routeHtml;
+
+    // System info
+    document.getElementById('last-updated').textContent = new Date().toLocaleTimeString('en-IN');
+    const storageSize = Object.keys(localStorage).reduce((s, k) => s + (localStorage.getItem(k)||'').length, 0);
+    document.getElementById('storage-used').textContent = (storageSize / 1024).toFixed(1) + ' KB';
+  }
+
+  render();
+</script>
+</body>
+</html>

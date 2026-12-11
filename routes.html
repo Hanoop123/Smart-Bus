@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Routes — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content">
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+        <div>
+          <h2 style="font-family:var(--font-head);font-size:22px;font-weight:700;letter-spacing:-0.5px">Routes</h2>
+          <p style="font-size:14px;color:var(--text-muted)">Campus bus routes and stop schedules</p>
+        </div>
+        <div style="display:flex;gap:12px">
+          <button class="btn btn-accent btn-sm" onclick="exportRoutes()">📤 Export CSV</button>
+        </div>
+      </div>
+
+      <div id="routes-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:20px"></div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/export.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['admin', 'driver', 'passenger']);
+  const role = session.role;
+  document.getElementById('sidebar-container').innerHTML = buildSidebar(role, 'routes');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('Routes', 'Bus route schedules and stops');
+
+  function render() {
+    const routes = Storage.get('routes');
+    const buses = Storage.get('buses');
+    document.getElementById('routes-grid').innerHTML = routes.map(r => {
+      const bus = buses.find(b => b.id === r.busId);
+      const stops = r.stops.split(',');
+      const timings = r.timings.split(',');
+      const timelineHtml = stops.map((s, i) => `
+        <div class="timeline-item">
+          <div class="timeline-dot"></div>
+          <div class="timeline-time">${timings[i] || ''}</div>
+          <div class="timeline-stop">${s.trim()}</div>
+        </div>
+      `).join('');
+
+      return `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 style="font-size:15px">${r.routeName}</h3>
+              <p style="font-size:12px;color:var(--text-muted);margin-top:2px">${r.distance} · ${r.frequency}</p>
+            </div>
+            ${statusBadge(r.status)}
+          </div>
+          <div class="card-body">
+            <div style="display:flex;gap:16px;margin-bottom:20px;font-size:13px">
+              <div>
+                <span style="color:var(--text-muted)">Bus</span>
+                <strong style="display:block">${bus ? bus.busNumber : r.busId}</strong>
+              </div>
+              <div>
+                <span style="color:var(--text-muted)">Stops</span>
+                <strong style="display:block">${stops.length}</strong>
+              </div>
+              <div>
+                <span style="color:var(--text-muted)">Model</span>
+                <strong style="display:block">${bus ? bus.model : '—'}</strong>
+              </div>
+            </div>
+            <div class="timeline">${timelineHtml}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Routes — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content">
+
+      <div style="display:flex;gap:24px;align-items:flex-start">
+        <div style="flex:1;max-width:480px">
+          <div style="margin-bottom:20px">
+            <h2 style="font-family:var(--font-head);font-size:22px;font-weight:700;letter-spacing:-0.5px">Manage Routes</h2>
+            <p style="font-size:14px;color:var(--text-muted)">Create and edit bus routes</p>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 id="form-title">Add New Route</h3></div>
+            <div class="card-body">
+              <input type="hidden" id="edit-id">
+              <div class="form-group">
+                <label>Route Name</label>
+                <input id="r-name" placeholder="Route 5 - Airport Express">
+              </div>
+              <div class="form-group">
+                <label>Assign Bus</label>
+                <select id="r-bus">
+                  <option value="">— Select Bus —</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Stops (comma-separated)</label>
+                <textarea id="r-stops" rows="3" placeholder="Campus,Stop 1,Stop 2,Destination"></textarea>
+              </div>
+              <div class="form-group">
+                <label>Timings (comma-separated)</label>
+                <textarea id="r-timings" rows="2" placeholder="07:30,07:45,08:00,08:30"></textarea>
+                <p class="form-note">One timing per stop in HH:MM format</p>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Distance</label>
+                  <input id="r-dist" placeholder="25 km">
+                </div>
+                <div class="form-group">
+                  <label>Frequency</label>
+                  <input id="r-freq" placeholder="Morning & Evening">
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Status</label>
+                <select id="r-status">
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+              <div style="display:flex;gap:10px">
+                <button class="btn btn-primary" onclick="saveRoute()">Save Route</button>
+                <button class="btn btn-secondary" onclick="clearForm()">Clear</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+            <h3 style="font-family:var(--font-head);font-size:18px;font-weight:700">Existing Routes</h3>
+            <button class="btn btn-accent btn-sm" onclick="exportRoutes()">📤 Export CSV</button>
+          </div>
+          <div id="routes-list"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/export.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['admin']);
+  document.getElementById('sidebar-container').innerHTML = buildSidebar('admin', 'manage-routes');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('Manage Routes', 'Create and edit bus routes');
+
+  function populate() {
+    const buses = Storage.get('buses');
+    document.getElementById('r-bus').innerHTML = '<option value="">— Select Bus —</option>' +
+      buses.map(b => `<option value="${b.id}">${b.busNumber} (${b.id})</option>`).join('');
+  }
+
+  function renderRoutes() {
+    const routes = Storage.get('routes');
+    document.getElementById('routes-list').innerHTML = routes.length === 0
+      ? '<div class="empty-state"><div class="empty-icon">🗺</div><h4>No routes yet</h4></div>'
+      : routes.map(r => `
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-header">
+            <div>
+              <h3 style="font-size:14px">${r.routeName}</h3>
+              <p style="font-size:12px;color:var(--text-muted)">${r.distance} · ${r.frequency}</p>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              ${statusBadge(r.status)}
+              <button class="btn btn-secondary btn-sm" onclick="editRoute('${r.id}')">Edit</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteRoute('${r.id}')">Delete</button>
+            </div>
+          </div>
+          <div style="padding:12px 16px;font-size:12px;color:var(--text-muted)">
+            <strong>Stops:</strong> ${r.stops.replace(/,/g, ' → ')}
+          </div>
+        </div>
+      `).join('');
+  }
+
+  function saveRoute() {
+    const name = document.getElementById('r-name').value.trim();
+    if (!name) { showToast('Route name required.', 'error'); return; }
+    const editId = document.getElementById('edit-id').value;
+    const data = {
+      routeName: name,
+      busId: document.getElementById('r-bus').value,
+      stops: document.getElementById('r-stops').value,
+      timings: document.getElementById('r-timings').value,
+      distance: document.getElementById('r-dist').value,
+      frequency: document.getElementById('r-freq').value,
+      status: document.getElementById('r-status').value,
+    };
+    if (editId) {
+      Storage.update('routes', editId, data);
+      showToast('Route updated!', 'success');
+    } else {
+      Storage.add('routes', { id: genId('R'), ...data });
+      showToast('Route created!', 'success');
+    }
+    clearForm();
+    renderRoutes();
+  }
+
+  function editRoute(id) {
+    const r = Storage.get('routes').find(x => x.id === id);
+    if (!r) return;
+    document.getElementById('edit-id').value = id;
+    document.getElementById('r-name').value = r.routeName;
+    document.getElementById('r-bus').value = r.busId;
+    document.getElementById('r-stops').value = r.stops;
+    document.getElementById('r-timings').value = r.timings;
+    document.getElementById('r-dist').value = r.distance;
+    document.getElementById('r-freq').value = r.frequency;
+    document.getElementById('r-status').value = r.status;
+    document.getElementById('form-title').textContent = 'Edit Route';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function deleteRoute(id) {
+    if (confirm('Delete this route?')) {
+      Storage.delete('routes', id);
+      showToast('Route deleted.', 'success');
+      renderRoutes();
+    }
+  }
+
+  function clearForm() {
+    document.getElementById('edit-id').value = '';
+    ['r-name','r-stops','r-timings','r-dist','r-freq'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('r-bus').value = '';
+    document.getElementById('r-status').value = 'active';
+    document.getElementById('form-title').textContent = 'Add New Route';
+  }
+
+  populate();
+  renderRoutes();
+</script>
+</body>
+</html>

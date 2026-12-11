@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartBus — University Transport System</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-hero">
+    <div class="auth-hero-content">
+      <div class="auth-logo">
+        <div class="bus-icon">🚌</div>
+        <span>SmartBus Tracking</span>
+      </div>
+      <h1>Smart Campus <span>Transport</span> System</h1>
+      <p>Real-time bus tracking, route management, and passenger information — all in one platform for your university.</p>
+      <div class="auth-stats">
+        <div class="auth-stat">
+          <strong id="stat-buses">5</strong>
+          <span>Active Buses</span>
+        </div>
+        <div class="auth-stat">
+          <strong id="stat-passengers">10</strong>
+          <span>Passengers</span>
+        </div>
+        <div class="auth-stat">
+          <strong id="stat-routes">4</strong>
+          <span>Routes</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="auth-form-panel">
+    <h2>Welcome Back</h2>
+    <p class="subtitle">Sign in to access your SmartBus dashboard</p>
+
+    <div class="role-tabs">
+      <button class="role-tab active" data-role="admin">Admin</button>
+      <button class="role-tab" data-role="passenger">Student / Staff</button>
+      <button class="role-tab" data-role="driver">Driver</button>
+    </div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label>Email Address</label>
+        <input type="email" id="email" placeholder="Enter your university email" required>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="password" placeholder="Enter your password" required>
+      </div>
+
+      <div id="demo-creds" style="background:rgba(26,26,255,0.05);border:1px solid rgba(26,26,255,0.15);border-radius:8px;padding:12px;margin-bottom:20px;font-size:13px;">
+        <strong style="color:var(--primary);display:block;margin-bottom:4px">Demo Credentials (Admin):</strong>
+        <span style="color:var(--text-muted)">Email: <strong>admin@university.edu</strong> · Password: <strong>admin123</strong></span>
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="login-btn">Sign In →</button>
+    </form>
+
+    <hr class="divider">
+
+    <p style="text-align:center;font-size:14px;color:var(--text-muted);margin-bottom:16px">Quick Login</p>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+      <button class="btn btn-secondary btn-sm" onclick="quickLogin('admin')">Admin</button>
+      <button class="btn btn-secondary btn-sm" onclick="quickLogin('passenger')">Student</button>
+      <button class="btn btn-secondary btn-sm" onclick="quickLogin('driver')">Driver</button>
+    </div>
+
+    <div class="auth-footer" style="margin-top:24px">
+      New user? <a href="register.html">Create an account</a>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  Storage.init();
+
+  // Update hero stats
+  document.getElementById('stat-buses').textContent = Storage.get('buses').length;
+  document.getElementById('stat-passengers').textContent = Storage.get('passengers').length;
+  document.getElementById('stat-routes').textContent = Storage.get('routes').length;
+
+  let selectedRole = 'admin';
+
+  document.querySelectorAll('.role-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.role-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedRole = btn.dataset.role;
+      const creds = {
+        admin: 'Email: <strong>admin@university.edu</strong> · Password: <strong>admin123</strong>',
+        passenger: 'Email: <strong>student@university.edu</strong> · Password: <strong>student123</strong>',
+        driver: 'Email: <strong>driver@smartbus.in</strong> · Password: <strong>driver123</strong>',
+      };
+      document.getElementById('demo-creds').innerHTML = `<strong style="color:var(--primary);display:block;margin-bottom:4px">Demo Credentials (${btn.textContent}):</strong><span style="color:var(--text-muted)">${creds[selectedRole]}</span>`;
+    });
+  });
+
+  document.getElementById('login-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const btn = document.getElementById('login-btn');
+    btn.textContent = 'Signing in...';
+    btn.disabled = true;
+    setTimeout(() => {
+      const result = Auth.login(email, password, selectedRole);
+      if (result.success) {
+        showToast('Login successful! Redirecting...', 'success');
+        setTimeout(() => Auth.redirectByRole(result.user.role), 800);
+      } else {
+        showToast(result.error, 'error');
+        btn.textContent = 'Sign In →';
+        btn.disabled = false;
+      }
+    }, 400);
+  });
+
+  function quickLogin(role) {
+    const creds = {
+      admin: ['admin@university.edu', 'admin123'],
+      passenger: ['student@university.edu', 'student123'],
+      driver: ['driver@smartbus.in', 'driver123'],
+    };
+    const [email, pass] = creds[role];
+    document.getElementById('email').value = email;
+    document.getElementById('password').value = pass;
+    const tab = document.querySelector(`[data-role="${role}"]`);
+    if (tab) { tab.click(); }
+    document.getElementById('login-form').dispatchEvent(new Event('submit'));
+  }
+
+  // FIX: Removed auto-redirect on index.html.
+  // Auto-redirecting on the login page caused an infinite loop with Live Server
+  // because each reload re-triggered the redirect before the page finished loading.
+  // Users are now only redirected after explicitly clicking login.
+</script>
+</body>
+</html>

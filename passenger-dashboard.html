@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Dashboard — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content" id="pax-content"></div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/tracking.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['passenger']);
+  document.getElementById('sidebar-container').innerHTML = buildSidebar('passenger', 'dashboard');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('My Dashboard', 'Welcome, ' + session.name);
+
+  const profile = Storage.get('passengers').find(p => p.id === session.profileId) || {};
+  const myBus = Storage.get('buses').find(b => b.id === profile.busId);
+  const myRoute = Storage.get('routes').find(r => r.id === (myBus?.routeId || profile.routeId));
+  const myDriver = myBus ? Storage.get('drivers').find(d => d.id === myBus.driverId) : null;
+
+  const stops = myRoute ? myRoute.stops.split(',') : [];
+  const timings = myRoute ? myRoute.timings.split(',') : [];
+
+  document.getElementById('pax-content').innerHTML = `
+    <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat-card blue">
+        <div class="stat-icon blue">🚌</div>
+        <div class="stat-value">${myBus ? myBus.busNumber : '—'}</div>
+        <div class="stat-label">My Bus</div>
+      </div>
+      <div class="stat-card green">
+        <div class="stat-icon green">🗺</div>
+        <div class="stat-value">${myRoute ? myRoute.stops.split(',').length : '—'}</div>
+        <div class="stat-label">Stops on Route</div>
+      </div>
+      <div class="stat-card yellow">
+        <div class="stat-icon yellow">🪑</div>
+        <div class="stat-value">${myBus ? myBus.currentOccupancy + '/' + myBus.capacity : '—'}</div>
+        <div class="stat-label">Occupancy</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h3>My Bus Details</h3>
+          ${myBus ? `<span class="live-badge"><span class="live-dot"></span> Tracking</span>` : ''}
+        </div>
+        <div class="card-body">
+          ${myBus ? `
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--border)">
+                <span style="color:var(--text-muted);font-size:13px">Bus Number</span>
+                <strong>${myBus.busNumber}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--border)">
+                <span style="color:var(--text-muted);font-size:13px">Model</span>
+                <strong>${myBus.model}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--border)">
+                <span style="color:var(--text-muted);font-size:13px">Driver</span>
+                <strong>${myDriver ? myDriver.name : '—'}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--border)">
+                <span style="color:var(--text-muted);font-size:13px">Status</span>
+                ${statusBadge(myBus.status)}
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted);font-size:13px">Capacity</span>
+                <div style="width:200px">${occupancyBar(myBus.currentOccupancy, myBus.capacity)}</div>
+              </div>
+            </div>
+            <a href="map.html" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:20px">📍 Track Live</a>
+          ` : `
+            <div class="empty-state">
+              <div class="empty-icon">🚌</div>
+              <h4>No bus assigned</h4>
+              <p>Contact transport office for assignment</p>
+            </div>
+          `}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>My Route Schedule</h3></div>
+        <div class="card-body">
+          ${myRoute ? `
+            <div style="margin-bottom:16px;padding:12px;background:var(--bg);border-radius:var(--radius-sm)">
+              <div style="font-size:13px;font-weight:600">${myRoute.routeName}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${myRoute.distance} · ${myRoute.frequency}</div>
+            </div>
+            <div class="timeline">
+              ${stops.map((s, i) => `
+                <div class="timeline-item">
+                  <div class="timeline-dot"></div>
+                  <div class="timeline-time">${timings[i] || ''}</div>
+                  <div class="timeline-stop">${s.trim()}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<div class="empty-state"><div class="empty-icon">🗺</div><h4>No route assigned</h4></div>'}
+        </div>
+      </div>
+    </div>
+  `;
+</script>
+</body>
+</html>

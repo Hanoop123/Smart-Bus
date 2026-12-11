@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Driver Dashboard — SmartBus</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="dashboard-layout">
+  <div id="sidebar-container"></div>
+  <div class="main-content">
+    <div id="topbar-container"></div>
+    <div class="page-content" id="driver-content"></div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/tracking.js"></script>
+<script>
+  Storage.init();
+  const session = Auth.requireAuth(['driver']);
+  document.getElementById('sidebar-container').innerHTML = buildSidebar('driver', 'dashboard');
+  document.getElementById('topbar-container').innerHTML = buildTopbar('Driver Dashboard', 'Welcome, ' + session.name);
+
+  const profile = Storage.get('drivers').find(d => d.id === session.profileId) || {};
+  const myBus = profile.assignedBus ? Storage.get('buses').find(b => b.id === profile.assignedBus) : null;
+  const myRoute = myBus?.routeId ? Storage.get('routes').find(r => r.id === myBus.routeId) : null;
+  const passengers = myBus ? Storage.get('passengers').filter(p => p.busId === myBus.id) : [];
+
+  const stops = myRoute ? myRoute.stops.split(',') : [];
+  const timings = myRoute ? myRoute.timings.split(',') : [];
+
+  document.getElementById('driver-content').innerHTML = `
+    <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:24px">
+      <div class="stat-card blue">
+        <div class="stat-icon blue">🚌</div>
+        <div class="stat-value">${myBus ? myBus.busNumber.split('-').pop() : '—'}</div>
+        <div class="stat-label">My Bus</div>
+        <div class="stat-change ${myBus?.status === 'active' ? 'up' : 'down'}">${myBus ? myBus.status : 'Not assigned'}</div>
+      </div>
+      <div class="stat-card green">
+        <div class="stat-icon green">👥</div>
+        <div class="stat-value">${passengers.length}</div>
+        <div class="stat-label">Passengers</div>
+        <div class="stat-change up">Assigned to my bus</div>
+      </div>
+      <div class="stat-card yellow">
+        <div class="stat-icon yellow">🗺</div>
+        <div class="stat-value">${stops.length || '—'}</div>
+        <div class="stat-label">Stops Today</div>
+      </div>
+      <div class="stat-card blue">
+        <div class="stat-icon blue">⭐</div>
+        <div class="stat-value">${profile.rating || '—'}</div>
+        <div class="stat-label">Rating</div>
+        <div class="stat-change up">Driver rating</div>
+      </div>
+    </div>
+
+    <div class="grid-2-1">
+      <div style="display:flex;flex-direction:column;gap:20px">
+        <!-- Bus Details -->
+        <div class="card">
+          <div class="card-header">
+            <h3>My Assigned Bus</h3>
+            ${myBus ? `<span class="live-badge"><span class="live-dot"></span> Active</span>` : ''}
+          </div>
+          <div class="card-body">
+            ${myBus ? `
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px">
+                <div style="background:var(--bg);padding:16px;border-radius:var(--radius-sm)">
+                  <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Registration</div>
+                  <div style="font-size:18px;font-weight:700;font-family:var(--font-head)">${myBus.busNumber}</div>
+                </div>
+                <div style="background:var(--bg);padding:16px;border-radius:var(--radius-sm)">
+                  <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Model</div>
+                  <div style="font-size:16px;font-weight:600">${myBus.model}</div>
+                </div>
+                <div style="background:var(--bg);padding:16px;border-radius:var(--radius-sm)">
+                  <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Capacity</div>
+                  <div style="font-size:16px;font-weight:600">${myBus.capacity} seats</div>
+                </div>
+                <div style="background:var(--bg);padding:16px;border-radius:var(--radius-sm)">
+                  <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Fuel</div>
+                  <div style="font-size:16px;font-weight:600">${myBus.fuelType}</div>
+                </div>
+              </div>
+              <div style="margin-bottom:12px">
+                <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px">
+                  <span style="color:var(--text-muted)">Occupancy</span>
+                  <span>${myBus.currentOccupancy}/${myBus.capacity}</span>
+                </div>
+                ${occupancyBar(myBus.currentOccupancy, myBus.capacity)}
+              </div>
+              <div style="display:flex;gap:10px;margin-top:16px">
+                <a href="map.html" class="btn btn-primary" style="flex:1;justify-content:center">📍 Open Map</a>
+                <button class="btn btn-secondary" onclick="updateStatus()">Update Status</button>
+              </div>
+            ` : `
+              <div class="empty-state">
+                <div class="empty-icon">🚌</div>
+                <h4>No bus assigned</h4>
+                <p>Contact admin for bus assignment</p>
+              </div>
+            `}
+          </div>
+        </div>
+
+        <!-- Today's Passengers -->
+        <div class="card">
+          <div class="card-header"><h3>My Passengers (${passengers.length})</h3></div>
+          ${buildTable(
+            ['Name', 'ID', 'Department', 'Status'],
+            passengers.slice(0,8).map(p => `
+              <td><strong style="font-size:13px">${p.name}</strong></td>
+              <td style="font-size:12px;color:var(--text-muted)">${p.universityId}</td>
+              <td style="font-size:12px">${p.department}</td>
+              <td>${statusBadge(p.status)}</td>
+            `)
+          )}
+        </div>
+      </div>
+
+      <!-- Route Info -->
+      <div class="card">
+        <div class="card-header"><h3>Today's Route</h3></div>
+        <div class="card-body">
+          ${myRoute ? `
+            <div style="background:var(--bg);padding:14px;border-radius:var(--radius-sm);margin-bottom:20px">
+              <div style="font-size:13px;font-weight:600;margin-bottom:2px">${myRoute.routeName}</div>
+              <div style="font-size:12px;color:var(--text-muted)">${myRoute.distance} · ${myRoute.frequency}</div>
+            </div>
+            <div class="timeline">
+              ${stops.map((s, i) => `
+                <div class="timeline-item">
+                  <div class="timeline-dot"></div>
+                  <div class="timeline-time">${timings[i] || ''}</div>
+                  <div class="timeline-stop">${s.trim()}</div>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<div class="empty-state"><div class="empty-icon">🗺</div><h4>No route assigned</h4></div>'}
+
+          <hr class="divider">
+          <div>
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);margin-bottom:12px">Driver Info</div>
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">License</span>
+                <strong style="font-family:monospace;font-size:12px">${profile.licenseNumber || '—'}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Experience</span>
+                <strong>${profile.experience || '—'}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Since</span>
+                <strong>${fmtDate(profile.joiningDate)}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span style="color:var(--text-muted)">Status</span>
+                ${statusBadge(profile.status)}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  function updateStatus() {
+    if (!myBus) return;
+    const newStatus = myBus.status === 'active' ? 'inactive' : 'active';
+    Storage.update('buses', myBus.id, { status: newStatus });
+    showToast(`Bus status updated to ${newStatus}`, 'success');
+    setTimeout(() => location.reload(), 800);
+  }
+</script>
+</body>
+</html>
